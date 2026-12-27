@@ -12,6 +12,7 @@ data class AgentSettings(
     val asrModel: String = "FunAudioLLM/SenseVoiceSmall",
     val asrApiKey: String = "",
     val ttsEnabled: Boolean = true,
+    val ttsMode: String = "local", // "local" (bundled sherpa-onnx MeloTTS) | "system" (Android TTS)
     val earlyActionOnPartial: Boolean = true,
     val maxSteps: Int = 24,
 )
@@ -32,6 +33,7 @@ class AppPreferences(context: Context) {
         asrModel = sanitizeAsciiField(prefs.getString("asr_model", "FunAudioLLM/SenseVoiceSmall") ?: "FunAudioLLM/SenseVoiceSmall"),
         asrApiKey = sanitizeAsciiField(prefs.getString("asr_api_key", "") ?: ""),
         ttsEnabled = prefs.getBoolean("tts_enabled", true),
+        ttsMode = prefs.getString("tts_mode", "local") ?: "local",
         earlyActionOnPartial = prefs.getBoolean("early_action_on_partial", true),
         maxSteps = prefs.getInt("max_steps", 24),
     )
@@ -46,6 +48,7 @@ class AppPreferences(context: Context) {
             .putString("asr_model", sanitizeAsciiField(s.asrModel))
             .putString("asr_api_key", sanitizeAsciiField(s.asrApiKey))
             .putBoolean("tts_enabled", s.ttsEnabled)
+            .putString("tts_mode", s.ttsMode.trim())
             .putBoolean("early_action_on_partial", s.earlyActionOnPartial)
             .putInt("max_steps", s.maxSteps.coerceIn(2, 48))
             .apply()

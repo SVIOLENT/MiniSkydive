@@ -55,6 +55,17 @@ jobs:
              "$HOME/.cache/miniskydive-build/sensevoice/"
           ls -lh android/app/src/main/assets/models android/app/src/main/assets/models/sensevoice
 
+      - name: Stage offline MeloTTS Chinese/English model
+        run: |
+          set -e
+          curl -fL --retry 4 -o /tmp/vits-melo-tts-zh_en.tar.bz2 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2"
+          python3 -c "import tarfile; tarfile.open('/tmp/vits-melo-tts-zh_en.tar.bz2', 'r:bz2').extractall('android/app/src/main/assets/models')"
+          test -s android/app/src/main/assets/models/vits-melo-tts-zh_en/model.onnx
+          test -s android/app/src/main/assets/models/vits-melo-tts-zh_en/lexicon.txt
+          test -s android/app/src/main/assets/models/vits-melo-tts-zh_en/tokens.txt
+          du -sh android/app/src/main/assets/models/vits-melo-tts-zh_en
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -71,6 +82,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MiniSkydive-Android-TTS
+          name: MiniSkydive-Android-LocalTTS
           path: dist/MiniSkydive-Android.apk
           retention-days: 7

@@ -54,6 +54,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var asrModelField: EditText
     private lateinit var asrKeyField: EditText
     private lateinit var ttsEnabledCheck: CheckBox
+    private lateinit var ttsSystemRadio: RadioButton
+    private lateinit var ttsLocalRadio: RadioButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -220,6 +222,31 @@ class MainActivity : AppCompatActivity() {
             isChecked = true
         }
         ttsCard.addView(ttsEnabledCheck)
+
+        val ttsEngineGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        ttsSystemRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "系统语音（安卓系统 TTS）"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+        }
+        ttsLocalRadio = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "内置离线语音 MeloTTS（免费，无需 Key）"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+        }
+        ttsEngineGroup.addView(ttsSystemRadio)
+        ttsEngineGroup.addView(ttsLocalRadio)
+        ttsCard.addView(ttsEngineGroup)
+        ttsCard.addView(TextView(this).apply {
+            text = "离线语音首次朗读需加载内置模型，会稍慢；失败时自动回退到系统语音。"
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dp(4), dp(2), 0, 0)
+        })
         root.addView(ttsCard, cardParams())
 
         // 4. Launch / Stop Buttons
@@ -255,6 +282,11 @@ class MainActivity : AppCompatActivity() {
             remoteAsrBox.visibility = View.GONE
         }
         ttsEnabledCheck.isChecked = s.ttsEnabled
+        if (s.ttsMode == "system") {
+            ttsSystemRadio.isChecked = true
+        } else {
+            ttsLocalRadio.isChecked = true
+        }
     }
 
     private fun collectSettings(): AgentSettings = AgentSettings(
@@ -266,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         asrModel = AppPreferences.sanitizeAsciiField(asrModelField.text?.toString().orEmpty()),
         asrApiKey = AppPreferences.sanitizeAsciiField(asrKeyField.text?.toString().orEmpty()),
         ttsEnabled = ttsEnabledCheck.isChecked,
+        ttsMode = if (ttsLocalRadio.isChecked) "local" else "system",
     )
 
     private fun saveAndLaunchCompanion() {

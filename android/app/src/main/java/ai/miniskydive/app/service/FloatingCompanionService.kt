@@ -5,6 +5,7 @@ import ai.miniskydive.app.brain.ActionCommand
 import ai.miniskydive.app.brain.AppPreferences
 import ai.miniskydive.app.brain.BrainState
 import ai.miniskydive.app.brain.ExecutorBridge
+import ai.miniskydive.app.brain.LocalSherpaTts
 import ai.miniskydive.app.brain.OpenAICompatibleClient
 import ai.miniskydive.app.brain.ScreenSnapshot
 import ai.miniskydive.app.brain.SkydiveMobileBrain
@@ -65,6 +66,7 @@ class FloatingCompanionService : Service(), ExecutorBridge {
     private var promptInput: EditText? = null
     private var hideBubbleRunnable: Runnable? = null
     private var ttsEngine: TextToSpeech? = null
+    private var localTts: LocalSherpaTts? = null
     private val ttsReady = AtomicBoolean(false)
     private val ttsSpeaking = AtomicBoolean(false)
 
@@ -77,6 +79,7 @@ class FloatingCompanionService : Service(), ExecutorBridge {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         initTtsEngine()
+        localTts = LocalSherpaTts(applicationContext)
         brain = SkydiveMobileBrain(
             bridge = this,
             settingsProvider = { prefs.load() },
@@ -86,7 +89,9 @@ class FloatingCompanionService : Service(), ExecutorBridge {
             context = this,
             settingsProvider = { prefs.load() },
             transport = transport,
-            isTtsSpeaking = { ttsSpeaking.get() || (ttsEngine?.isSpeaking == true) },
+            isTtsSpeaking = {
+                ttsSpeaking.get() || (ttsEngine?.isSpeaking == true) || (localTts?.isSpeaking == true)
+            },
             onSpeechStart = {
                 mainHandler.post {
                     if (!isRunningService || !brain.isLiveListening()) return@post
@@ -606,8 +611,7 @@ class FloatingCompanionService : Service(), ExecutorBridge {
     private fun speakAssistantReply(rawText: String) {
         val cfg = prefs.load()
         ttsToggleBtn?.text = if (cfg.ttsEnabled) "🔊" else "🔇"
-        if (!cfg.ttsEnabled || !ttsReady.get()) return
-        val engine = ttsEngine ?: return
+        if (!cfg.ttsEnabled) return
         val cleaned = rawText
             .replace(Regex("```[\\s\\S]*?```"), " ")
             .replace(Regex("[`*_#]+"), "")
@@ -615,6 +619,30 @@ class FloatingCompanionService : Service(), ExecutorBridge {
             .trim()
             .take(320)
         if (cleaned.isEmpty()) return
+
+        if (cfg.ttsMode == "local") {
+            val local = localTts
+            if (local != null) {
+                local.speak(
+                    text = cleaned,
+                    onStart = { mainHandler.post { ttsSpeaking.set(true) } },
+                    onDone = { mainHandler.post { ttsSpeaking.set(false) } },
+                    onError = {
+                        mainHandler.post {
+                            ttsSpeaking.set(false)
+                            speakWithSystemTts(cleaned)
+                        }
+                    },
+                )
+                return
+            }
+        }
+        speakWithSystemTts(cleaned)
+    }
+
+    private fun speakWithSystemTts(cleaned: String) {
+        if (!ttsReady.get()) return
+        val engine = ttsEngine ?: return
         val hasCjk = cleaned.any { it.code in 0x4E00..0x9FFF }
         try {
             engine.language = if (hasCjk) Locale.SIMPLIFIED_CHINESE else Locale.US
@@ -631,6 +659,10 @@ class FloatingCompanionService : Service(), ExecutorBridge {
     private fun stopTts() {
         ttsSpeaking.set(false)
         try {
+            localTts?.stop()
+        } catch (_: Exception) {
+        }
+        try {
             ttsEngine?.stop()
         } catch (_: Exception) {
         }
@@ -638,6 +670,11 @@ class FloatingCompanionService : Service(), ExecutorBridge {
 
     private fun shutdownTts() {
         stopTts()
+        try {
+            localTts?.shutdown()
+        } catch (_: Exception) {
+        }
+        localTts = null
         ttsReady.set(false)
         try {
             ttsEngine?.shutdown()
