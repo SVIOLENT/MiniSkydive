@@ -71,6 +71,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore release signing keystore cache
+        uses: actions/cache@v4
+        with:
+          path: android/keystore/miniskydive-release.jks
+          key: miniskydive-release-keystore-v1
+
       - name: Build signed release APK (with TTS from main)
         run: |
           set -e

@@ -45,6 +45,9 @@ import androidx.core.content.ContextCompat
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 class FloatingCompanionService : Service(), ExecutorBridge {
 
@@ -562,8 +565,36 @@ class FloatingCompanionService : Service(), ExecutorBridge {
 
     override suspend fun executeAction(cmd: ActionCommand, snapshot: ScreenSnapshot?): Boolean {
         val svc = MiniSkydiveAccessibilityService.activeInstance ?: return false
-        return svc.performCommand(cmd, snapshot) { px, py ->
-            inkView?.showTouchRipple(px, py)
+        // Never let the AI's own tap hit the floating capsule (close/pause/settings buttons).
+        // Make the capsule pass-through for the duration of each synthetic gesture, then restore it.
+        setCapsuleTouchable(false)
+        try {
+            return svc.performCommand(cmd, snapshot) { px, py ->
+                inkView?.showTouchRipple(px, py)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                setCapsuleTouchable(true)
+            }
+        }
+    }
+
+    private suspend fun setCapsuleTouchable(touchable: Boolean) {
+        withContext(Dispatchers.Main.immediate) {
+            val container = rootContainer ?: return@withContext
+            val lp = rootParams ?: return@withContext
+            val currentlyTouchable =
+                (lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0
+            if (currentlyTouchable == touchable) return@withContext
+            lp.flags = if (touchable) {
+                lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            } else {
+                lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            }
+            try {
+                windowManager.updateViewLayout(container, lp)
+            } catch (_: Exception) {
+            }
         }
     }
 

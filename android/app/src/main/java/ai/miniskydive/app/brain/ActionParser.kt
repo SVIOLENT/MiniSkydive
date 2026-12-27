@@ -36,7 +36,7 @@ object ActionParser {
         "stop", "cancel", "halt", "abort", "pause", "end"
     )
     private val EXIT_PHRASES = setOf(
-        "退出", "退出悬浮窗", "关闭悬浮窗", "关掉悬浮窗", "退出助手", "关闭助手", "关闭",
+        "退出", "退出悬浮窗", "关闭悬浮窗", "关掉悬浮窗", "退出助手", "关闭助手",
         "exit", "quit", "closeoverlay", "quitapp"
     )
     private val CLEAR_KEYWORDS = listOf(
