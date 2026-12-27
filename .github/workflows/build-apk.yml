@@ -1,0 +1,76 @@
+name: build-miniskydive-apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK platform 34 and build-tools 34
+        run: |
+          set -e
+          SDKMGR=""
+          for c in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_HOME/cmdline-tools"/*/bin/sdkmanager "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$c" ]; then SDKMGR="$c"; break; fi
+          done
+          if [ -z "$SDKMGR" ]; then
+            echo "sdkmanager not found; ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+            ls -la "$ANDROID_HOME" || true
+            exit 1
+          fi
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Stage offline speech models from v0.2.0 APK
+        run: |
+          set -e
+          curl -fL --retry 4 -o /tmp/miniskydive-base.apk \
+            "https://github.com/MiG-NJU/MiniSkydive/releases/download/v0.2.0/MiniSkydive-Android.apk"
+          mkdir -p android/app/src/main/assets/models/sensevoice
+          unzip -p /tmp/miniskydive-base.apk assets/models/silero_vad.onnx \
+            > android/app/src/main/assets/models/silero_vad.onnx
+          unzip -p /tmp/miniskydive-base.apk assets/models/sensevoice/model.int8.onnx \
+            > android/app/src/main/assets/models/sensevoice/model.int8.onnx
+          unzip -p /tmp/miniskydive-base.apk assets/models/sensevoice/tokens.txt \
+            > android/app/src/main/assets/models/sensevoice/tokens.txt
+          mkdir -p "$HOME/.cache/miniskydive-build/sensevoice"
+          cp android/app/src/main/assets/models/sensevoice/model.int8.onnx \
+             android/app/src/main/assets/models/sensevoice/tokens.txt \
+             "$HOME/.cache/miniskydive-build/sensevoice/"
+          ls -lh android/app/src/main/assets/models android/app/src/main/assets/models/sensevoice
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build signed release APK (with TTS from main)
+        run: |
+          set -e
+          chmod +x android/package_apk.sh
+          bash android/package_apk.sh
+          ls -lh dist/MiniSkydive-Android.apk
+          sha256sum dist/MiniSkydive-Android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniSkydive-Android-TTS
+          path: dist/MiniSkydive-Android.apk
+          retention-days: 7
