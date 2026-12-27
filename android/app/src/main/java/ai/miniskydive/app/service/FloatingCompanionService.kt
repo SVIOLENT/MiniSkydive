@@ -58,6 +58,8 @@ class FloatingCompanionService : Service(), ExecutorBridge {
     private lateinit var brain: SkydiveMobileBrain
     private lateinit var voiceController: VoiceInputController
 
+    private var taskOverlayHidden = false
+    private var captureOverlayHidden = false
     private var inkView: InkOverlayView? = null
     private var rootContainer: LinearLayout? = null
     private var rootParams: WindowManager.LayoutParams? = null
@@ -126,9 +128,8 @@ class FloatingCompanionService : Service(), ExecutorBridge {
 
         MiniSkydiveAccessibilityService.overlayVisibilityHook = { visible ->
             mainHandler.post {
-                val vis = if (visible) View.VISIBLE else View.INVISIBLE
-                rootContainer?.visibility = vis
-                inkView?.visibility = vis
+                captureOverlayHidden = !visible
+                applyOverlayVisibility()
             }
         }
 
@@ -556,10 +557,19 @@ class FloatingCompanionService : Service(), ExecutorBridge {
         mainHandler.postDelayed(r, autoHideMs)
     }
 
+    private fun applyOverlayVisibility() {
+        val vis = if (taskOverlayHidden || captureOverlayHidden) View.INVISIBLE else View.VISIBLE
+        rootContainer?.visibility = vis
+        inkView?.visibility = vis
+    }
+
     // MARK: - ExecutorBridge
 
     override suspend fun captureScreen(): ScreenSnapshot? {
         val svc = MiniSkydiveAccessibilityService.activeInstance ?: return null
+        withContext(Dispatchers.Main.immediate) {
+            applyOverlayVisibility()
+        }
         return svc.captureScreenSnapshot()
     }
 
@@ -715,8 +725,11 @@ class FloatingCompanionService : Service(), ExecutorBridge {
     }
 
     override fun onStateChanged(state: BrainState, detail: String) {
-        mainHandler.post {
-            val badge = statusBadge ?: return@post
+        val update = Runnable {
+            taskOverlayHidden = state == BrainState.WORKING || state == BrainState.PLANNING
+            if (taskOverlayHidden) closeInputDrawer()
+            applyOverlayVisibility()
+            val badge = statusBadge ?: return@Runnable
             val (title, fg, border) = when (state) {
                 BrainState.LISTENING -> Triple("● 聆听中", "#10B981", "#10B981")
                 BrainState.WORKING -> Triple("● 执行中", "#38BDF8", "#38BDF8")
@@ -733,6 +746,7 @@ class FloatingCompanionService : Service(), ExecutorBridge {
                 View.GONE
             }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) update.run() else mainHandler.post(update)
     }
 
     override fun annotateCrosshair(snapshot: ScreenSnapshot, frameX: Float, frameY: Float): ScreenSnapshot =
