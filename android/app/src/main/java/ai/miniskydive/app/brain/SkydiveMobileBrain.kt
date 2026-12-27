@@ -169,6 +169,12 @@ class SkydiveMobileBrain(
                     "错误"
                 )
             } finally {
+                if (runGeneration.get() == myGen && !isShutdown.get()) {
+                    bridge.onStateChanged(
+                        if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE,
+                        ""
+                    )
+                }
                 if (activeJob === coroutineContext[Job]) {
                     earlyLaunchedIntent = null
                 }
