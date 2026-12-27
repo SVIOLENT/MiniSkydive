@@ -3,7 +3,7 @@ name: build-miniskydive-apk
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/hide-overlay-during-task]
 
 permissions:
   contents: write
@@ -93,6 +93,7 @@ jobs:
           retention-days: 7
 
       - name: Publish APK to GitHub release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
